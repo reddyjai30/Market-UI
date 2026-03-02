@@ -17,6 +17,7 @@ import { NavLink } from "react-router-dom";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import SettingsIcon from "@mui/icons-material/Settings";
 import QueryStatsRoundedIcon from "@mui/icons-material/QueryStatsRounded";
+import HistoryRoundedIcon from "@mui/icons-material/HistoryRounded";
 import logo from "../../assets/images/Adm.svg";
 
 const drawerWidth = 240;
@@ -90,6 +91,11 @@ const MENU_ITEMS = [
     label: "Run Analysis",
     path: "/",
     icon: <QueryStatsRoundedIcon />,
+  },
+  {
+    label: "Historical Jobs",
+    path: "/history",
+    icon: <HistoryRoundedIcon />,
   },
   {
     label: "Settings",

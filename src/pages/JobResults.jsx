@@ -9,6 +9,10 @@ import {
   Chip,
   CircularProgress,
   Divider,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Drawer,
   FormControl,
   IconButton,
@@ -63,6 +67,172 @@ const PANEL_SX = {
   boxShadow: "0 16px 40px rgba(10,41,82,0.08)",
 };
 
+const METRIC_CARD_SX = {
+  borderRadius: 3,
+  border: "1px solid rgba(10,41,82,0.08)",
+  boxShadow: "0 10px 24px rgba(10,41,82,0.05)",
+  background:
+    "linear-gradient(145deg, rgba(255,255,255,0.95) 0%, rgba(243,248,255,0.96) 100%)",
+};
+
+const formatPrice = (price, currency) => {
+  if (price === null || price === undefined || price === "") return "-";
+  const numeric = Number(price);
+  if (!Number.isFinite(numeric)) return "-";
+  if ((currency || "").toUpperCase() === "USD") {
+    return `$${numeric.toFixed(2)}`;
+  }
+  if (currency) {
+    return `${numeric.toFixed(2)} ${currency}`;
+  }
+  return String(numeric.toFixed(2));
+};
+
+const formatMarketRank = (rank, source) => {
+  if (!rank) return "-";
+  const suffix = source ? ` in ${source}` : "";
+  return `#${rank}${suffix}`;
+};
+
+const buildSnapshotPreviewUrl = (item) => {
+  if (!item?.screenshot_base64) return "";
+  const contentType = item.screenshot_content_type || "image/png";
+  return `data:${contentType};base64,${item.screenshot_base64}`;
+};
+
+const toTitleCase = (value) =>
+  String(value || "")
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+
+const getSocialSourceLabel = (item) => {
+  if (item?.source_label) return item.source_label;
+  if (item?.source === "reddit" && item?.source_variant === "web") return "Reddit (web)";
+  return toTitleCase(item?.source || "Unknown");
+};
+
+const isSocialFallback = (item) => item?.source === "reddit" && item?.source_variant === "web";
+const isPublicRedditItem = (item) => item?.source === "reddit" && item?.source_variant === "public";
+const isDevvitSocialItem = (item) => item?.source === "reddit" && item?.source_variant === "devvit";
+
+const MetricTile = ({ label, value, helper, accent = "#2563eb" }) => (
+  <Card sx={{ ...METRIC_CARD_SX, height: "100%" }}>
+    <CardContent>
+      <Typography variant="overline" sx={{ letterSpacing: 1, color: "text.secondary" }}>
+        {label}
+      </Typography>
+      <Typography variant="h4" fontWeight={800} sx={{ color: accent, lineHeight: 1.1 }}>
+        {value}
+      </Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+        {helper}
+      </Typography>
+    </CardContent>
+  </Card>
+);
+
+const ProductShowcaseCard = ({ item, badge, accent, onOpen }) => (
+  <Card
+    sx={{
+      ...PANEL_SX,
+      height: "100%",
+      overflow: "hidden",
+      background:
+        "linear-gradient(155deg, rgba(255,255,255,0.98) 0%, rgba(244,248,255,0.95) 100%)",
+    }}
+  >
+    <Box sx={{ position: "relative" }}>
+      {item.image_url ? (
+        <Box
+          component="img"
+          src={item.image_url}
+          alt={item.product_name}
+          sx={{
+            width: "100%",
+            height: 180,
+            objectFit: "cover",
+            borderBottom: "1px solid rgba(10,41,82,0.08)",
+          }}
+        />
+      ) : (
+        <Box
+          sx={{
+            height: 180,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background:
+              "linear-gradient(135deg, rgba(37,99,235,0.12) 0%, rgba(15,118,110,0.12) 100%)",
+            borderBottom: "1px solid rgba(10,41,82,0.08)",
+          }}
+        >
+          <Avatar
+            variant="rounded"
+            sx={{ width: 72, height: 72, borderRadius: 3, fontSize: 30, fontWeight: 800 }}
+          >
+            {(item.product_name || "?")[0]?.toUpperCase()}
+          </Avatar>
+        </Box>
+      )}
+      <Chip
+        label={badge}
+        size="small"
+        sx={{
+          position: "absolute",
+          top: 12,
+          left: 12,
+          fontWeight: 700,
+          color: "#fff",
+          backgroundColor: accent,
+        }}
+      />
+    </Box>
+    <CardContent>
+      <Stack spacing={1.25}>
+        <Box>
+          <Typography variant="subtitle1" fontWeight={800}>
+            {item.product_name}
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            {item.brand || "Unknown brand"}
+          </Typography>
+        </Box>
+        <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap" }}>
+          <Chip size="small" label={formatPrice(item.price, item.currency)} />
+          {item.pack_size ? <Chip size="small" label={item.pack_size} variant="outlined" /> : null}
+          {item.rating ? (
+            <Chip size="small" label={`Rating ${Number(item.rating).toFixed(1)}`} variant="outlined" />
+          ) : null}
+          <Chip size="small" label={`Reviews ${item.review_count || "-"}`} variant="outlined" />
+        </Stack>
+        <Typography
+          variant="body2"
+          color="text.secondary"
+          sx={{
+            minHeight: 60,
+            display: "-webkit-box",
+            WebkitLineClamp: 3,
+            WebkitBoxOrient: "vertical",
+            overflow: "hidden",
+          }}
+        >
+          {item.description || "No description extracted"}
+        </Typography>
+        {(item.claims || []).length ? (
+          <Stack direction="row" spacing={0.75} sx={{ flexWrap: "wrap" }}>
+            {(item.claims || []).slice(0, 3).map((claim) => (
+              <Chip key={claim} label={claim} size="small" />
+            ))}
+          </Stack>
+        ) : null}
+        <Button size="small" onClick={() => onOpen(item)}>
+          Open details
+        </Button>
+      </Stack>
+    </CardContent>
+  </Card>
+);
+
 const exportCompetitorsCsv = (rows, jobId) => {
   const csv = Papa.unparse(
     rows.map((item) => ({
@@ -71,7 +241,18 @@ const exportCompetitorsCsv = (rows, jobId) => {
       price: item.price ?? "",
       currency: item.currency || "",
       pack_size: item.pack_size || "",
+      description: item.description || "",
+      image_url: item.image_url || "",
       claims: (item.claims || []).join("|"),
+      rating: item.rating ?? "",
+      review_count: item.review_count ?? "",
+      market_rank: item.market_rank ?? "",
+      market_rank_source: item.market_rank_source || "",
+      ingredients: item.ingredients || "",
+      search_rank: item.search_rank ?? "",
+      search_hits: item.search_hits ?? "",
+      discovery_sources: (item.discovery_sources || []).join("|"),
+      discovery_queries: (item.discovery_queries || []).join("|"),
       similarity_score: item.similarity_score ?? "",
       premium_score: item.premium_score ?? "",
       extraction_confidence: item.extraction_confidence ?? "",
@@ -97,39 +278,75 @@ const CompetitorsTab = ({ jobId }) => {
   const [priceMax, setPriceMax] = useState("");
   const [selectedCompetitor, setSelectedCompetitor] = useState(null);
 
-  const { data, isLoading, isError } = useGetCompetitorsQuery({
+  const queryArgs = {
     jobId,
     page: 1,
     page_size: 200,
     sort_by: sortBy,
+    brand: brandFilter || undefined,
+    price_min: priceMin !== "" ? Number(priceMin) : undefined,
+    price_max: priceMax !== "" ? Number(priceMax) : undefined,
+    claims: claimFilter.length ? claimFilter : undefined,
+  };
+
+  const { data, isLoading, isError } = useGetCompetitorsQuery(queryArgs);
+  const { data: catalogData } = useGetCompetitorsQuery({
+    jobId,
+    page: 1,
+    page_size: 200,
+    sort_by: "similarity",
   });
 
   const rows = data?.items || [];
+  const catalogRows = catalogData?.items || rows;
   const brands = useMemo(
-    () => [...new Set(rows.map((x) => x.brand).filter(Boolean))].sort(),
-    [rows]
+    () => [...new Set(catalogRows.map((x) => x.brand).filter(Boolean))].sort(),
+    [catalogRows]
   );
   const claims = useMemo(
     () =>
-      [...new Set(rows.flatMap((x) => x.claims || []).filter(Boolean))]
+      [...new Set(catalogRows.flatMap((x) => x.claims || []).filter(Boolean))]
         .map((x) => x.trim())
         .filter(Boolean)
         .sort(),
-    [rows]
+    [catalogRows]
   );
-
-  const filteredRows = useMemo(() => {
-    return rows.filter((item) => {
-      if (brandFilter && item.brand !== brandFilter) return false;
-      if (priceMin !== "" && Number(item.price || 0) < Number(priceMin)) return false;
-      if (priceMax !== "" && Number(item.price || 0) > Number(priceMax)) return false;
-      if (claimFilter.length) {
-        const itemClaims = item.claims || [];
-        if (!claimFilter.every((c) => itemClaims.includes(c))) return false;
-      }
-      return true;
-    });
-  }, [rows, brandFilter, priceMin, priceMax, claimFilter]);
+  const summary = useMemo(() => {
+    const priced = rows.filter((item) => item.price !== null && item.price !== undefined);
+    const rated = rows.filter((item) => item.rating !== null && item.rating !== undefined);
+    const ranked = rows
+      .filter((item) => item.market_rank !== null && item.market_rank !== undefined)
+      .sort((a, b) => Number(a.market_rank || 999999) - Number(b.market_rank || 999999));
+    const avgPrice = priced.length
+      ? priced.reduce((sum, item) => sum + Number(item.price || 0), 0) / priced.length
+      : null;
+    const avgRating = rated.length
+      ? rated.reduce((sum, item) => sum + Number(item.rating || 0), 0) / rated.length
+      : null;
+    return {
+      visible: data?.meta?.total ?? rows.length,
+      avgPrice,
+      avgRating,
+      bestRank: ranked[0]?.market_rank || null,
+      bestRankSource: ranked[0]?.market_rank_source || "",
+      imaged: rows.filter((item) => Boolean(item.image_url)).length,
+    };
+  }, [rows, data]);
+  const rankedRows = useMemo(
+    () =>
+      [...catalogRows]
+        .filter((item) => item.market_rank !== null && item.market_rank !== undefined)
+        .sort((a, b) => Number(a.market_rank || 999999) - Number(b.market_rank || 999999))
+        .slice(0, 4),
+    [catalogRows]
+  );
+  const topMatchRows = useMemo(
+    () =>
+      [...catalogRows]
+        .sort((a, b) => Number(b.similarity_score || 0) - Number(a.similarity_score || 0))
+        .slice(0, 4),
+    [catalogRows]
+  );
 
   if (isLoading) {
     return (
@@ -194,6 +411,7 @@ const CompetitorsTab = ({ jobId }) => {
                 <MenuItem value="similarity">Similarity</MenuItem>
                 <MenuItem value="price">Price</MenuItem>
                 <MenuItem value="rating">Rating</MenuItem>
+                <MenuItem value="market_rank">Market rank</MenuItem>
               </Select>
             </FormControl>
 
@@ -237,31 +455,133 @@ const CompetitorsTab = ({ jobId }) => {
       </Grid>
 
       <Grid size={{ xs: 12, lg: 9 }}>
+        <Grid container spacing={2} sx={{ mb: 2 }}>
+          <Grid size={{ xs: 12, sm: 6, xl: 3 }}>
+            <MetricTile
+              label="Visible Competitors"
+              value={summary.visible}
+              helper="Filtered results currently loaded"
+              accent="#0f766e"
+            />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6, xl: 3 }}>
+            <MetricTile
+              label="Average Price"
+              value={summary.avgPrice !== null ? formatPrice(summary.avgPrice, "USD") : "-"}
+              helper="Across visible rows with extracted pricing"
+              accent="#2563eb"
+            />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6, xl: 3 }}>
+            <MetricTile
+              label="Best Rank"
+              value={summary.bestRank ? `#${summary.bestRank}` : "-"}
+              helper={summary.bestRankSource || "Page-reported or discovery rank"}
+              accent="#ea580c"
+            />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6, xl: 3 }}>
+            <MetricTile
+              label="Avg Rating"
+              value={summary.avgRating !== null ? summary.avgRating.toFixed(1) : "-"}
+              helper={`${summary.imaged} rows include product imagery`}
+              accent="#7c3aed"
+            />
+          </Grid>
+        </Grid>
+
+        {rankedRows.length ? (
+          <Box sx={{ mb: 2.5 }}>
+            <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" spacing={1}>
+              <Box>
+                <Typography variant="h6" fontWeight={700}>
+                  Top Ranked Products
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Lowest market rank surfaced first from the current scrape.
+                </Typography>
+              </Box>
+              <Chip
+                label={rankedRows[0]?.market_rank ? `Best rank #${rankedRows[0].market_rank}` : "Ranked list"}
+                sx={{ fontWeight: 700 }}
+              />
+            </Stack>
+            <Grid container spacing={2} sx={{ mt: 0.5 }}>
+              {rankedRows.map((item) => (
+                <Grid key={`ranked-${item.competitor_id}`} size={{ xs: 12, md: 6, xl: 3 }}>
+                  <ProductShowcaseCard
+                    item={item}
+                    badge={formatMarketRank(item.market_rank, item.market_rank_source)}
+                    accent="#ea580c"
+                    onOpen={setSelectedCompetitor}
+                  />
+                </Grid>
+              ))}
+            </Grid>
+          </Box>
+        ) : null}
+
+        {topMatchRows.length ? (
+          <Box sx={{ mb: 2.5 }}>
+            <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" spacing={1}>
+              <Box>
+                <Typography variant="h6" fontWeight={700}>
+                  Top Similar Matches
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Best-fit competitors for the idea, based on similarity scoring.
+                </Typography>
+              </Box>
+              <Chip
+                label={`Top score ${Number(topMatchRows[0]?.similarity_score || 0).toFixed(3)}`}
+                color="primary"
+                variant="outlined"
+              />
+            </Stack>
+            <Grid container spacing={2} sx={{ mt: 0.5 }}>
+              {topMatchRows.map((item) => (
+                <Grid key={`similar-${item.competitor_id}`} size={{ xs: 12, md: 6, xl: 3 }}>
+                  <ProductShowcaseCard
+                    item={item}
+                    badge={`Sim ${Number(item.similarity_score || 0).toFixed(3)}`}
+                    accent="#2563eb"
+                    onOpen={setSelectedCompetitor}
+                  />
+                </Grid>
+              ))}
+            </Grid>
+          </Box>
+        ) : null}
+
         <Card sx={PANEL_SX}>
           <CardContent>
             <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" spacing={1}>
               <Typography variant="h6" fontWeight={700}>
-                Competitor Results ({filteredRows.length})
+                All Scraped Products ({rows.length})
               </Typography>
               <Button
                 variant="outlined"
                 startIcon={<DownloadRoundedIcon />}
-                onClick={() => exportCompetitorsCsv(filteredRows, jobId)}
-                disabled={!filteredRows.length}
+                onClick={() => exportCompetitorsCsv(rows, jobId)}
+                disabled={!rows.length}
               >
                 Export CSV
               </Button>
             </Stack>
 
             <Box sx={{ mt: 2, overflowX: "auto" }}>
-              <Box component="table" sx={{ width: "100%", borderCollapse: "collapse", minWidth: 860 }}>
+              <Box component="table" sx={{ width: "100%", borderCollapse: "collapse", minWidth: 1280 }}>
                 <Box component="thead">
                   <Box component="tr">
                     {[
+                      "Image",
                       "Brand",
                       "Product Name",
                       "Price",
+                      "Market Rank",
+                      "Reviews",
                       "Pack Size",
+                      "Description",
                       "Claims",
                       "Similarity",
                       "Evidence",
@@ -284,7 +604,7 @@ const CompetitorsTab = ({ jobId }) => {
                   </Box>
                 </Box>
                 <Box component="tbody">
-                  {filteredRows.map((item) => (
+                  {rows.map((item) => (
                     <Box
                       component="tr"
                       key={item.competitor_id}
@@ -292,22 +612,79 @@ const CompetitorsTab = ({ jobId }) => {
                       onClick={() => setSelectedCompetitor(item)}
                     >
                       <Box component="td" sx={{ py: 1, px: 1, borderBottom: "1px solid", borderColor: "divider" }}>
+                        {item.image_url ? (
+                          <Avatar
+                            variant="rounded"
+                            src={item.image_url}
+                            alt={item.product_name}
+                            sx={{ width: 44, height: 44, borderRadius: 1.5 }}
+                          />
+                        ) : (
+                          <Avatar variant="rounded" sx={{ width: 44, height: 44, borderRadius: 1.5 }}>
+                            {(item.product_name || "?")[0]?.toUpperCase()}
+                          </Avatar>
+                        )}
+                      </Box>
+                      <Box component="td" sx={{ py: 1, px: 1, borderBottom: "1px solid", borderColor: "divider" }}>
                         {item.brand || "-"}
                       </Box>
                       <Box component="td" sx={{ py: 1, px: 1, borderBottom: "1px solid", borderColor: "divider" }}>
-                        {item.product_name}
+                        <Stack spacing={0.4}>
+                          <Typography variant="body2" fontWeight={700}>
+                            {item.product_name}
+                          </Typography>
+                          {item.discovery_sources?.length ? (
+                            <Typography variant="caption" color="text.secondary">
+                              via {item.discovery_sources.join(", ")}
+                            </Typography>
+                          ) : null}
+                        </Stack>
                       </Box>
                       <Box component="td" sx={{ py: 1, px: 1, borderBottom: "1px solid", borderColor: "divider" }}>
-                        {item.price !== null && item.price !== undefined
-                          ? `${item.currency || "$"}${item.price}`
-                          : "-"}
+                        {formatPrice(item.price, item.currency)}
+                      </Box>
+                      <Box component="td" sx={{ py: 1, px: 1, borderBottom: "1px solid", borderColor: "divider" }}>
+                        <Stack spacing={0.4}>
+                          <Typography variant="body2">
+                            {formatMarketRank(item.market_rank, item.market_rank_source)}
+                          </Typography>
+                          {item.search_rank ? (
+                            <Typography variant="caption" color="text.secondary">
+                              Search rank #{item.search_rank}
+                            </Typography>
+                          ) : null}
+                        </Stack>
+                      </Box>
+                      <Box component="td" sx={{ py: 1, px: 1, borderBottom: "1px solid", borderColor: "divider" }}>
+                        <Stack spacing={0.4}>
+                          <Typography variant="body2">{item.review_count || "-"}</Typography>
+                          {item.rating ? (
+                            <Typography variant="caption" color="text.secondary">
+                              Rating {Number(item.rating).toFixed(1)}
+                            </Typography>
+                          ) : null}
+                        </Stack>
                       </Box>
                       <Box component="td" sx={{ py: 1, px: 1, borderBottom: "1px solid", borderColor: "divider" }}>
                         {item.pack_size || "-"}
                       </Box>
+                      <Box component="td" sx={{ py: 1, px: 1, borderBottom: "1px solid", borderColor: "divider", maxWidth: 260 }}>
+                        <Typography
+                          variant="body2"
+                          color="text.secondary"
+                          sx={{
+                            display: "-webkit-box",
+                            WebkitLineClamp: 3,
+                            WebkitBoxOrient: "vertical",
+                            overflow: "hidden",
+                          }}
+                        >
+                          {item.description || "No description extracted"}
+                        </Typography>
+                      </Box>
                       <Box component="td" sx={{ py: 1, px: 1, borderBottom: "1px solid", borderColor: "divider" }}>
                         <Stack direction="row" spacing={0.5} sx={{ flexWrap: "wrap" }}>
-                          {(item.claims || []).slice(0, 2).map((c) => (
+                          {(item.claims || []).slice(0, 3).map((c) => (
                             <Chip key={c} label={c} size="small" />
                           ))}
                         </Stack>
@@ -332,6 +709,17 @@ const CompetitorsTab = ({ jobId }) => {
                       </Box>
                     </Box>
                   ))}
+                  {!rows.length ? (
+                    <Box component="tr">
+                      <Box
+                        component="td"
+                        colSpan={11}
+                        sx={{ py: 3, px: 1, textAlign: "center", color: "text.secondary" }}
+                      >
+                        No competitors matched the current filters.
+                      </Box>
+                    </Box>
+                  ) : null}
                 </Box>
               </Box>
             </Box>
@@ -361,8 +749,29 @@ const CompetitorsTab = ({ jobId }) => {
                   sx={{ width: "100%", maxHeight: 220, objectFit: "cover", borderRadius: 2 }}
                 />
               ) : null}
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ flexWrap: "wrap" }}>
+                <Chip label={`Price ${formatPrice(selectedCompetitor.price, selectedCompetitor.currency)}`} />
+                <Chip label={`Rank ${formatMarketRank(selectedCompetitor.market_rank, selectedCompetitor.market_rank_source)}`} />
+                <Chip label={`Reviews ${selectedCompetitor.review_count || "-"}`} />
+                <Chip label={`Rating ${selectedCompetitor.rating ? Number(selectedCompetitor.rating).toFixed(1) : "-"}`} />
+              </Stack>
+              <Typography variant="body2" color="text.secondary">
+                {selectedCompetitor.description || "No description extracted from the source page."}
+              </Typography>
               <Typography variant="body2">
                 Claims: {(selectedCompetitor.claims || []).join(", ") || "Not extracted"}
+              </Typography>
+              <Typography variant="body2">
+                Ingredients / composition: {selectedCompetitor.ingredients || "Not extracted"}
+              </Typography>
+              <Typography variant="body2">
+                Discovery sources: {(selectedCompetitor.discovery_sources || []).join(", ") || "n/a"}
+              </Typography>
+              <Typography variant="body2">
+                Discovery queries: {(selectedCompetitor.discovery_queries || []).slice(0, 3).join(" | ") || "n/a"}
+              </Typography>
+              <Typography variant="body2">
+                Search hits: {selectedCompetitor.search_hits || 1}
               </Typography>
               <Typography variant="body2">
                 Extraction confidence:{" "}
@@ -402,7 +811,7 @@ const CompetitorsTab = ({ jobId }) => {
 };
 
 const SocialTab = ({ jobId }) => {
-  const [query, setQuery] = useState("durum wheat pasta premium");
+  const [query, setQuery] = useState("");
   const [sort, setSort] = useState("most_relevant");
   const [sources, setSources] = useState([]);
 
@@ -441,6 +850,7 @@ const SocialTab = ({ jobId }) => {
               label="Search query"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filter collected social results by any keyword"
               fullWidth
             />
             <FormControl sx={{ minWidth: 200 }}>
@@ -453,7 +863,7 @@ const SocialTab = ({ jobId }) => {
             </FormControl>
           </Stack>
           <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
-            {["reddit", "youtube", "x"].map((source) => {
+            {["reddit", "youtube"].map((source) => {
               const selected = sources.includes(source);
               return (
                 <Chip
@@ -480,16 +890,47 @@ const SocialTab = ({ jobId }) => {
             <Card sx={{ ...PANEL_SX, height: "100%" }}>
               <CardContent>
                 <Stack direction="row" spacing={1.5} alignItems="center">
-                  <Avatar>{(item.source || "?")[0]?.toUpperCase()}</Avatar>
+                  <Avatar>{(getSocialSourceLabel(item) || "?")[0]?.toUpperCase()}</Avatar>
                   <Box>
                     <Typography variant="subtitle2" fontWeight={700}>
-                      {item.source}
+                      {getSocialSourceLabel(item)}
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
                       {item.created_at || "n/a"}
                     </Typography>
                   </Box>
                 </Stack>
+                {isDevvitSocialItem(item) || isPublicRedditItem(item) || isSocialFallback(item) ? (
+                  <Stack direction="row" spacing={1} sx={{ mt: 1.5, flexWrap: "wrap" }}>
+                    {isDevvitSocialItem(item) ? (
+                      <Chip
+                        size="small"
+                        label="Devvit sync"
+                        color="success"
+                        variant="outlined"
+                        sx={{ fontWeight: 700 }}
+                      />
+                    ) : null}
+                    {isPublicRedditItem(item) ? (
+                      <Chip
+                        size="small"
+                        label="Direct pull"
+                        color="info"
+                        variant="outlined"
+                        sx={{ fontWeight: 700 }}
+                      />
+                    ) : null}
+                    {isSocialFallback(item) ? (
+                      <Chip
+                        size="small"
+                        label="Search fallback"
+                        color="warning"
+                        variant="outlined"
+                        sx={{ fontWeight: 700 }}
+                      />
+                    ) : null}
+                  </Stack>
+                ) : null}
                 <Typography variant="subtitle1" fontWeight={700} sx={{ mt: 1.5 }}>
                   {item.title}
                 </Typography>
@@ -524,6 +965,11 @@ const SocialTab = ({ jobId }) => {
           </Grid>
         ))}
       </Grid>
+      {!items.length ? (
+        <Alert severity="info">
+          No social items match the current filter. Clear the source chip or search text to see all collected posts.
+        </Alert>
+      ) : null}
     </Stack>
   );
 };
@@ -665,6 +1111,7 @@ const InsightsTab = ({ jobId }) => {
 };
 
 const TrendsTab = ({ jobId }) => {
+  const [selectedSnapshot, setSelectedSnapshot] = useState(null);
   const { data, isLoading, isError } = useGetTrendsQuery(jobId);
   const { data: snapshots } = useGetSnapshotsQuery({ jobId, page: 1, page_size: 20 });
 
@@ -754,6 +1201,10 @@ const TrendsTab = ({ jobId }) => {
               <ListItem
                 key={`${item.url}-${item._id}`}
                 divider
+                sx={{ cursor: item.screenshot_base64 ? "pointer" : "default" }}
+                onClick={() => {
+                  if (item.screenshot_base64) setSelectedSnapshot(item);
+                }}
                 secondaryAction={
                   <Tooltip title="Open source page">
                     <IconButton edge="end" href={item.url} target="_blank">
@@ -762,12 +1213,101 @@ const TrendsTab = ({ jobId }) => {
                   </Tooltip>
                 }
               >
-                <ListItemText primary={item.domain || "domain"} secondary={item.url} />
+                <Stack direction="row" spacing={1.5} alignItems="center" sx={{ pr: 5, width: "100%" }}>
+                  {item.screenshot_base64 ? (
+                    <Box
+                      component="img"
+                      src={buildSnapshotPreviewUrl(item)}
+                      alt={item.domain || "snapshot"}
+                      sx={{
+                        width: 72,
+                        height: 54,
+                        objectFit: "cover",
+                        borderRadius: 1.5,
+                        border: "1px solid rgba(10,41,82,0.12)",
+                        flexShrink: 0,
+                      }}
+                    />
+                  ) : null}
+                  <ListItemText
+                    primary={item.domain || "domain"}
+                    secondary={
+                      item.capture_error
+                        ? `${item.url} | Capture issue: ${item.capture_error}`
+                        : item.url
+                    }
+                  />
+                  {item.rendered ? <Chip size="small" label="Rendered" color="success" variant="outlined" /> : null}
+                </Stack>
               </ListItem>
             ))}
           </List>
         </CardContent>
       </Card>
+
+      <Dialog
+        open={Boolean(selectedSnapshot)}
+        onClose={() => setSelectedSnapshot(null)}
+        maxWidth="lg"
+        fullWidth
+      >
+        <DialogTitle>Snapshot Preview</DialogTitle>
+        <DialogContent dividers>
+          {selectedSnapshot ? (
+            <Stack spacing={2}>
+              {selectedSnapshot.screenshot_base64 ? (
+                <Box
+                  component="img"
+                  src={buildSnapshotPreviewUrl(selectedSnapshot)}
+                  alt={selectedSnapshot.domain || "snapshot preview"}
+                  sx={{
+                    width: "100%",
+                    maxHeight: 560,
+                    objectFit: "contain",
+                    borderRadius: 2,
+                    border: "1px solid rgba(10,41,82,0.12)",
+                    backgroundColor: "#f8fafc",
+                  }}
+                />
+              ) : null}
+              <Stack direction={{ xs: "column", md: "row" }} spacing={1} sx={{ flexWrap: "wrap" }}>
+                <Chip label={selectedSnapshot.domain || "domain"} />
+                {selectedSnapshot.rendered ? (
+                  <Chip label="Rendered capture" color="success" variant="outlined" />
+                ) : (
+                  <Chip label="Raw HTML snapshot" variant="outlined" />
+                )}
+                {selectedSnapshot.status_code ? (
+                  <Chip label={`HTTP ${selectedSnapshot.status_code}`} variant="outlined" />
+                ) : null}
+              </Stack>
+              <Typography variant="body2" color="text.secondary">
+                {selectedSnapshot.url}
+              </Typography>
+              {selectedSnapshot.capture_error ? (
+                <Alert severity="warning">{selectedSnapshot.capture_error}</Alert>
+              ) : null}
+              {selectedSnapshot.capture_warning ? (
+                <Alert severity="info">{selectedSnapshot.capture_warning}</Alert>
+              ) : null}
+            </Stack>
+          ) : null}
+        </DialogContent>
+        <DialogActions>
+          {selectedSnapshot?.url ? (
+            <Button
+              component="a"
+              href={selectedSnapshot.url}
+              target="_blank"
+              rel="noreferrer"
+              endIcon={<OpenInNewRoundedIcon />}
+            >
+              Open Source
+            </Button>
+          ) : null}
+          <Button onClick={() => setSelectedSnapshot(null)}>Close</Button>
+        </DialogActions>
+      </Dialog>
     </Stack>
   );
 };

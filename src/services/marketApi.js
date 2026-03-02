@@ -54,6 +54,13 @@ export const marketApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: [{ type: "Job", id: "LIST" }],
     }),
+    assistIdea: builder.mutation({
+      query: (payload) => ({
+        url: "/jobs/assist/idea",
+        method: "POST",
+        body: payload,
+      }),
+    }),
     retryJob: builder.mutation({
       query: ({ jobId, ...payload }) => ({
         url: `/jobs/${jobId}/retry`,
@@ -65,6 +72,10 @@ export const marketApi = baseApi.injectEndpoints({
     getJobStatus: builder.query({
       query: (jobId) => `/jobs/${jobId}`,
       providesTags: (_, __, jobId) => [{ type: "Job", id: jobId }],
+    }),
+    getJobHistory: builder.query({
+      query: (params = {}) => withQuery("/jobs", params),
+      providesTags: [{ type: "Job", id: "LIST" }],
     }),
     getJobProgress: builder.query({
       query: (jobId) => `/jobs/${jobId}/progress`,
@@ -100,8 +111,10 @@ export const {
   useGetSourceControlsQuery,
   useUpdateSourceControlsMutation,
   useCreateJobMutation,
+  useAssistIdeaMutation,
   useRetryJobMutation,
   useGetJobStatusQuery,
+  useGetJobHistoryQuery,
   useGetJobProgressQuery,
   useGetCompetitorsQuery,
   useGetSocialQuery,

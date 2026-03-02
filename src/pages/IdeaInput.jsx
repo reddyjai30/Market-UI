@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Box,
@@ -19,7 +19,11 @@ import Grid from "@mui/material/Grid2";
 import PlayArrowRoundedIcon from "@mui/icons-material/PlayArrowRounded";
 import RocketLaunchRoundedIcon from "@mui/icons-material/RocketLaunchRounded";
 import { useNavigate } from "react-router-dom";
-import { useCreateJobMutation, useGetReadyQuery } from "../services/marketApi";
+import {
+  useAssistIdeaMutation,
+  useCreateJobMutation,
+  useGetReadyQuery,
+} from "../services/marketApi";
 
 const PRESET_CATEGORIES = [
   "apparel",
@@ -43,17 +47,18 @@ const IdeaInput = () => {
   const navigate = useNavigate();
   const { data: readyData } = useGetReadyQuery();
 
-  const [productIdea, setProductIdea] = useState(
-    "Premium pasta, authentic Italian, 100% durum wheat, 454g"
-  );
-  const [keywords, setKeywords] = useState("premium pasta, durum wheat, authentic italian");
-  const [category, setCategory] = useState("pasta");
-  const [region, setRegion] = useState("US");
+  const [productIdea, setProductIdea] = useState("");
+  const [keywords, setKeywords] = useState("");
+  const [category, setCategory] = useState("");
+  const [region, setRegion] = useState("");
   const [priceRange, setPriceRange] = useState([2, 14]);
   const [sources, setSources] = useState({ ecommerce: true, social: true });
   const [formError, setFormError] = useState("");
+  const [suggestedKeywords, setSuggestedKeywords] = useState([]);
+  const [formattedIdea, setFormattedIdea] = useState("");
 
   const [createJob, { isLoading: isCreating }] = useCreateJobMutation();
+  const [assistIdea, { isLoading: isAssisting }] = useAssistIdeaMutation();
 
   const parsedKeywords = useMemo(
     () =>
@@ -63,6 +68,37 @@ const IdeaInput = () => {
         .filter(Boolean),
     [keywords]
   );
+
+  useEffect(() => {
+    const trimmedIdea = productIdea.trim();
+    if (!trimmedIdea && !parsedKeywords.length) {
+      setSuggestedKeywords([]);
+      setFormattedIdea("");
+      return undefined;
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const result = await assistIdea({
+          product_idea: trimmedIdea,
+          keywords: parsedKeywords,
+        }).unwrap();
+        if (cancelled) return;
+        setSuggestedKeywords(result?.suggested_keywords || []);
+        setFormattedIdea(result?.formatted_product_idea || trimmedIdea);
+      } catch {
+        if (cancelled) return;
+        setSuggestedKeywords([]);
+        setFormattedIdea("");
+      }
+    }, 550);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [assistIdea, parsedKeywords, productIdea]);
 
   const handleRunAnalysis = async () => {
     if (!productIdea.trim() || productIdea.trim().length < 5) {
@@ -91,6 +127,14 @@ const IdeaInput = () => {
     } catch (error) {
       setFormError(error?.data?.detail || "Failed to start job. Check backend logs.");
     }
+  };
+
+  const handleAddSuggestedKeyword = (value) => {
+    const next = value.trim();
+    if (!next) return;
+    const existing = parsedKeywords.map((item) => item.toLowerCase());
+    if (existing.includes(next.toLowerCase())) return;
+    setKeywords((prev) => [prev, next].filter(Boolean).join(prev.trim() ? ", " : ""));
   };
 
   return (
@@ -148,8 +192,17 @@ const IdeaInput = () => {
                 fullWidth
                 multiline
                 minRows={8}
-                placeholder="Example: Premium pasta, authentic Italian, 100% durum wheat, 454g"
+                placeholder="Describe the product you want to analyze. Example: Kettle-cooked sour cream onion chips, 150g, premium snack"
               />
+              {formattedIdea && formattedIdea !== productIdea.trim() ? (
+                <Button
+                  size="small"
+                  sx={{ mt: 1.5 }}
+                  onClick={() => setProductIdea(formattedIdea)}
+                >
+                  Use AI rewrite
+                </Button>
+              ) : null}
 
               <Typography variant="subtitle2" fontWeight={700} sx={{ mt: 3 }}>
                 Keywords (optional)
@@ -158,7 +211,7 @@ const IdeaInput = () => {
                 value={keywords}
                 onChange={(e) => setKeywords(e.target.value)}
                 fullWidth
-                placeholder="comma-separated, e.g. premium pasta, durum wheat"
+                placeholder="comma-separated, e.g. pringles, chips, potato crisps"
                 sx={{ mt: 1 }}
               />
 
@@ -167,6 +220,25 @@ const IdeaInput = () => {
                   <Chip key={item} size="small" label={item} />
                 ))}
               </Stack>
+              <Box sx={{ mt: 1.5 }}>
+                <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: "wrap" }}>
+                  <Typography variant="caption" color="text.secondary">
+                    AI suggestions
+                  </Typography>
+                  {isAssisting ? <CircularProgress size={14} /> : null}
+                </Stack>
+                <Stack direction="row" spacing={1} sx={{ mt: 1, flexWrap: "wrap" }}>
+                  {suggestedKeywords.slice(0, 8).map((item) => (
+                    <Chip
+                      key={item}
+                      size="small"
+                      label={item}
+                      variant="outlined"
+                      onClick={() => handleAddSuggestedKeyword(item)}
+                    />
+                  ))}
+                </Stack>
+              </Box>
             </CardContent>
           </Card>
         </Grid>
@@ -192,6 +264,7 @@ const IdeaInput = () => {
                 fullWidth
                 sx={{ mb: 2 }}
               >
+                <option value="">Any</option>
                 {PRESET_CATEGORIES.map((option) => (
                   <option key={option} value={option}>
                     {option}
@@ -207,6 +280,7 @@ const IdeaInput = () => {
                 onChange={(e) => setRegion(e.target.value)}
                 fullWidth
               >
+                <option value="">Any</option>
                 {PRESET_REGIONS.map((option) => (
                   <option key={option} value={option}>
                     {option}
